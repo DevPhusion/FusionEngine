@@ -65,42 +65,39 @@ void RectTransformComponent::ResolveTree(const UiRect& parentRect) {
 	}
 }
 
+glm::vec2 RectTransformComponent::GetCurrentSize() const {
+	const UiRect pr = GetParentRect();
+	const glm::vec2 aMin = pr.pos + anchorMin * pr.size;
+	const glm::vec2 aMax = pr.pos + anchorMax * pr.size;
+	return glm::max((aMax + offsetMax) - (aMin + offsetMin), minSize);
+}
+
 void RectTransformComponent::SetAnchorPreset(AnchorPreset preset) {
 	anchorPreset = preset;
 
-	switch (anchorPreset) {
-	case AnchorPreset::Center:
-		SetAnchors(glm::vec2(0.5f), glm::vec2(0.5f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::TopLeft:
-		SetAnchors(glm::vec2(0.0f), glm::vec2(0.0f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::TopCenter:
-		SetAnchors(glm::vec2(0.5f, 0.0f), glm::vec2(0.5f, 0.0f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::TopRight:
-		SetAnchors(glm::vec2(1.0f, 0.0f), glm::vec2(1.0f, 0.0f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::BottomLeft:
-		SetAnchors(glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::BottomCenter:
-		SetAnchors(glm::vec2(0.5f, 1.0f), glm::vec2(0.5f, 1.0f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::BottomRight:
-		SetAnchors(glm::vec2(1.0f, 1.0f), glm::vec2(1.0f, 1.0f));
-		SetAnchoredRect(glm::vec2(0.0f), rect.size);
-		break;
-	case AnchorPreset::FullRect:
-		SetAnchors(glm::vec2(0.5f), glm::vec2(0.5f));
-		SetAnchoredRect(glm::vec2(0.0f), GetParentRect().size);
+	if (preset == AnchorPreset::None) return;
+
+	if (preset == AnchorPreset::FullRect) {
+		SetAnchors(glm::vec2(0.0f), glm::vec2(1.0f));
+		SetOffsets(glm::vec2(0.0f), glm::vec2(0.0f));
+		return;
 	}
+
+	glm::vec2 a(0.5f);
+	switch (preset) {
+	case AnchorPreset::Center:       a = glm::vec2(0.5f, 0.5f); break;
+	case AnchorPreset::TopLeft:      a = glm::vec2(0.0f, 0.0f); break;
+	case AnchorPreset::TopCenter:    a = glm::vec2(0.5f, 0.0f); break;
+	case AnchorPreset::TopRight:     a = glm::vec2(1.0f, 0.0f); break;
+	case AnchorPreset::BottomLeft:   a = glm::vec2(0.0f, 1.0f); break;
+	case AnchorPreset::BottomCenter: a = glm::vec2(0.5f, 1.0f); break;
+	case AnchorPreset::BottomRight:  a = glm::vec2(1.0f, 1.0f); break;
+	default: return;
+	}
+
+	const glm::vec2 size = GetCurrentSize();  
+	SetAnchors(a, a);
+	SetOffsets(-size * a, size * (1.0f - a));
 }
 
 void RectTransformComponent::SetAnchors(glm::vec2 mn, glm::vec2 mx) {
@@ -202,6 +199,7 @@ void RectTransformComponent::CopyTo(Object* other) {
 	target->offsetMax = offsetMax;
 	target->minSize = minSize;
 	target->rect = rect;
+	target->anchorPreset = anchorPreset;
 	target->MarkDirty();
 }
 
@@ -222,5 +220,5 @@ void RectTransformComponent::Deserialize(BinaryReader& r) {
 	offsetMin = r.Read<glm::vec2>();
 	offsetMax = r.Read<glm::vec2>();
 	minSize = r.Read<glm::vec2>();
-	SetAnchorPreset((AnchorPreset)r.Read<int>());
+	anchorPreset = (AnchorPreset)r.Read<int>();
 }

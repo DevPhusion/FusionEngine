@@ -62,6 +62,7 @@ public:
 	void SetMinSize(glm::vec2 minSize);
 	void SetAnchoredRect(glm::vec2 centerFromAnchor, glm::vec2 size);
 
+	glm::vec2 GetCurrentSize() const;
 	bool IsStretched() const { return anchorMin != anchorMax; }
 	const UiRect& GetRect() const { return rect; }
 
