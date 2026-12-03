@@ -76,7 +76,7 @@ The engine core is organized into the following systems:
 | System | Responsibility |
 |---|---|
 | Rendering Engine | OpenGL-based rasterization renderer |
-| Physics Engine | Rigid body, soft body, and fluid simulation |
+| Physics Engine | Rigid body, soft body, fluid and gas simulation |
 | Object and Scene Manager | Manages objects, components and scenes |
 | Editor | ImGui-based editor UI, windows, and gizmos |
 | File and Project Manager | Project serialization, file system, and exporting projects |
