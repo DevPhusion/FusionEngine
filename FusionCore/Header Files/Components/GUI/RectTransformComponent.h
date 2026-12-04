@@ -24,7 +24,7 @@ struct UiRect {
 };
 
 enum class AnchorPreset {
-	None = 0,
+	Custom = 0,
 	Center = 1,
 	TopLeft = 2,
 	TopCenter = 3,
@@ -32,8 +32,22 @@ enum class AnchorPreset {
 	BottomLeft = 5,
 	BottomCenter = 6,
 	BottomRight = 7,
-	FullRect = 8
+	FullRect = 8,
+	CenterLeft = 9,
+	CenterRight = 10,
+	LeftWide = 11,
+	TopWide = 12,
+	RightWide = 13,
+	BottomWide = 14,
+	VCenterWide = 15,
+	HCenterWide = 16
 };
+
+enum class RectSide { Left = 0, Top = 1, Right = 2, Bottom = 3 };
+
+enum class GrowDirection { Begin = 0, End = 1, Both = 2 };
+
+enum class PresetResizeMode { MinSize, KeepWidth, KeepHeight, KeepSize };
 
 class RectTransformComponent : public ComponentBase<RectTransformComponent>
 {
@@ -48,7 +62,7 @@ public:
 	virtual void Serialize(BinaryWriter& w);
 	virtual void Deserialize(BinaryReader& r);
 
-	AnchorPreset anchorPreset = AnchorPreset::None;
+	AnchorPreset anchorPreset = AnchorPreset::Custom;
 
 	glm::vec2 anchorMin = glm::vec2(0.5f);
 	glm::vec2 anchorMax = glm::vec2(0.5f);
@@ -56,11 +70,24 @@ public:
 	glm::vec2 offsetMax = glm::vec2(50.0f);
 	glm::vec2 minSize = glm::vec2(0.0f);
 
+	GrowDirection growH = GrowDirection::End;
+	GrowDirection growV = GrowDirection::End;
+
 	void SetAnchorPreset(AnchorPreset preset);
+	void SetAnchorsPreset(AnchorPreset preset, bool keepOffsets = false);
+	void SetAnchorsAndOffsetsPreset(AnchorPreset preset, PresetResizeMode mode = PresetResizeMode::MinSize, float margin = 0.0f);
+	AnchorPreset DetectAnchorPreset() const;
+
+	float GetAnchor(RectSide side) const;
+	float GetOffset(RectSide side) const;
+	void SetAnchor(RectSide side, float value, bool keepOffset = false, bool pushOppositeAnchor = true);
+	void SetOffset(RectSide side, float value);
+
 	void SetAnchors(glm::vec2 anchorMin, glm::vec2 anchorMax);
 	void SetOffsets(glm::vec2 offsetMin, glm::vec2 offsetMax);
 	void SetMinSize(glm::vec2 minSize);
 	void SetAnchoredRect(glm::vec2 centerFromAnchor, glm::vec2 size);
+	void SetGrowDirection(GrowDirection horizontal, GrowDirection vertical);
 
 	glm::vec2 GetCurrentSize() const;
 	bool IsStretched() const { return anchorMin != anchorMax; }
@@ -73,5 +100,7 @@ public:
 	CanvasComponent* FindCanvas() const;
 	void MarkDirty();
 private:
-	UiRect rect;   
+	UiRect ComputeRect(const UiRect& parentRect) const;
+
+	UiRect rect;
 };
