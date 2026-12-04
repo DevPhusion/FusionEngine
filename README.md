@@ -76,7 +76,7 @@ The engine core is organized into the following systems:
 | System | Responsibility |
 |---|---|
 | Rendering Engine | OpenGL-based rasterization renderer |
-| Physics Engine | Rigid body, soft body, and fluid simulation |
+| Physics Engine | Rigid body, soft body, fluid and gas simulation |
 | Object and Scene Manager | Manages objects, components and scenes |
 | Editor | ImGui-based editor UI, windows, and gizmos |
 | File and Project Manager | Project serialization, file system, and exporting projects |
@@ -155,7 +155,7 @@ Fusion Engine is under active development. These are some upcoming features plan
 
 | Feature | Status | Progress |
 |---|---|---|
-| GUI Engine | In Development | ![68%](https://img.shields.io/badge/Progress-68%25-yellow) |
+| GUI Engine | In Development | ![69%](https://img.shields.io/badge/Progress-69%25-yellow) |
 | Improve physics engine stability | In Development | ![70%](https://img.shields.io/badge/Progress-70%25-yellow) |
 | Custom Resource | In Development | ![0%](https://img.shields.io/badge/Progress-0%25-red) |
 | Tilemap | In Development | ![0%](https://img.shields.io/badge/Progress-0%25-red) |
