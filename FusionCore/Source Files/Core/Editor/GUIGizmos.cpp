@@ -68,6 +68,27 @@ bool GUIGizmos::IsUIElement(Object* obj) {
 	return obj && obj->HasComponent<RectTransformComponent>() && !obj->HasComponent<CanvasComponent>();
 }
 
+void GUIGizmos::DrawOutlinesRecursive(ImDrawList* dl, Object* node, float scale, Object* selected, Object* hovered) const {
+	const ImU32 idleCol = IM_COL32(0, 170, 255, 160);   
+	const ImU32 hoverCol = IM_COL32(0, 170, 255, 200);
+
+	for (Object* child : node->children) {
+		RectTransformComponent* rt = child->GetComponent<RectTransformComponent>();
+		if (!rt || child->hidden) continue;
+
+		if (child != selected) {
+			const UiRect r = rt->GetRect();
+			glm::vec2 mn = viewOrigin + r.pos * scale;
+			glm::vec2 mx = mn + r.size * scale;
+
+			const bool isHover = (child == hovered);
+			dl->AddRect(ImVec2(mn.x, mn.y), ImVec2(mx.x, mx.y),
+				isHover ? hoverCol : idleCol, 0.0f, 0, 1.5f);
+		}
+		DrawOutlinesRecursive(dl, child, scale, selected, hovered);
+	}
+}
+
 bool GUIGizmos::ViewValid() const {
 	if (!ImGui::GetCurrentContext()) return false;
 	return ImGui::GetFrameCount() - lastDrawFrame <= 2;   
@@ -103,29 +124,48 @@ RectHandle GUIGizmos::HitTestHandles(glm::vec2 mn, glm::vec2 mx, glm::vec2 mouse
 	return best;
 }
 
-void GUIGizmos::PickRecursive(Object* node, float scale, glm::vec2 mouse, Object*& best) const {
+void GUIGizmos::PickRecursive(Object* node, float scale, glm::vec2 mouse, PickState& s) const {
+	constexpr float edgePad = 4.0f;
+
 	for (Object* child : node->children) {
 		RectTransformComponent* rt = child->GetComponent<RectTransformComponent>();
 		if (!rt || child->hidden) continue;
 
+		const UiRect r = rt->GetRect();
+		glm::vec2 mn = viewOrigin + r.pos * scale;
+		glm::vec2 mx = mn + r.size * scale;
+		const float area = (mx.x - mn.x) * (mx.y - mn.y);
+
 		if (GUIEngine::getInstance().HasDrawable(child)) {
-			const UiRect r = rt->GetRect();
-			glm::vec2 mn = viewOrigin + r.pos * scale;
-			glm::vec2 mx = mn + r.size * scale;
-			if (PointInRect(mouse, mn, mx)) best = child;
+			if (PointInRect(mouse, mn, mx)) s.drawable = child;
 		}
-		PickRecursive(child, scale, mouse, best);
+		else {
+			if (PointInRect(mouse, mn, mx) && area < s.containerArea) {
+				s.container = child;
+				s.containerArea = area;
+			}
+			const glm::vec2 pad(edgePad);
+			const bool inOuter = PointInRect(mouse, mn - pad, mx + pad);
+			const bool inInner = PointInRect(mouse, mn + pad, mx - pad);
+			if (inOuter && !inInner && area < s.borderArea) {
+				s.border = child;
+				s.borderArea = area;
+			}
+		}
+		PickRecursive(child, scale, mouse, s);
 	}
 }
 
 Object* GUIGizmos::PickElementAt(glm::vec2 mouse) const {
-	Object* best = nullptr;
-	for (CanvasComponent* canvas : CanvasComponent::GetActiveCanvases()) {   // sorted by sortOrder
+	PickState s;
+	for (CanvasComponent* canvas : CanvasComponent::GetActiveCanvases()) {
 		if (canvas->renderMode != CanvasComponent::RenderMode::ScreenSpace) continue;
 		if (!canvas->parent) continue;
-		PickRecursive(canvas->parent, canvas->GetScaleFactor(), mouse, best);
+		PickRecursive(canvas->parent, canvas->GetScaleFactor(), mouse, s);
 	}
-	return best;
+	if (s.drawable)  return s.drawable;
+	if (s.border)    return s.border;
+	return s.container;
 }
 
 void GUIGizmos::Draw(ImDrawList* dl, glm::vec2 origin, glm::vec2 size) {
@@ -136,34 +176,54 @@ void GUIGizmos::Draw(ImDrawList* dl, glm::vec2 origin, glm::vec2 size) {
 	if (!dl || !EditingAllowed()) return;
 
 	Object* sel = EditorManager::getInstance().selectedObject;
-	if (!IsUIElement(sel)) return;
+	if (!IsUIElement(sel)) sel = nullptr;
 
-	RectTransformComponent* rt = sel->GetComponent<RectTransformComponent>();
-	glm::vec2 mn, mx;
-	float scale;
-	if (!GetScreenRect(rt, mn, mx, scale)) return;
-
-	RectHandle hot = isDragging ? activeHandle : RectHandle::None;
+	Object* hovered = nullptr;
 	if (!isDragging) {
 		ImVec2 mp = ImGui::GetIO().MousePos;
 		glm::vec2 m(mp.x, mp.y);
-		if (InsideView(m)) hot = HitTestHandles(mn, mx, m);
+		if (InsideView(m)) hovered = PickElementAt(m);
 	}
-	if (hot != RectHandle::None) ImGui::SetMouseCursor(CursorFor(hot));
 
-	const ImU32 outline = IM_COL32(0, 170, 255, 255);
-	const ImU32 fill = IM_COL32(255, 255, 255, 255);
-	const ImU32 fillHot = IM_COL32(255, 210, 60, 255);
+	dl->PushClipRect(ImVec2(origin.x, origin.y),
+		ImVec2(origin.x + size.x, origin.y + size.y), true);
 
-	dl->AddRect(ImVec2(mn.x, mn.y), ImVec2(mx.x, mx.y), outline, 0.0f, 0, 1.5f);
-
-	const float half = handleSize * 0.5f;
-	for (const HandleDef& h : GetHandles(mn, mx)) {
-		ImVec2 a(h.pos.x - half, h.pos.y - half);
-		ImVec2 b(h.pos.x + half, h.pos.y + half);
-		dl->AddRectFilled(a, b, hot == h.id ? fillHot : fill);
-		dl->AddRect(a, b, outline, 0.0f, 0, 1.5f);
+	for (CanvasComponent* canvas : CanvasComponent::GetActiveCanvases()) {
+		if (canvas->renderMode != CanvasComponent::RenderMode::ScreenSpace) continue;
+		if (!canvas->parent) continue;
+		DrawOutlinesRecursive(dl, canvas->parent, canvas->GetScaleFactor(), sel, hovered);
 	}
+
+	if (sel) {
+		RectTransformComponent* rt = sel->GetComponent<RectTransformComponent>();
+		glm::vec2 mn, mx;
+		float scale;
+		if (GetScreenRect(rt, mn, mx, scale)) {
+			RectHandle hot = isDragging ? activeHandle : RectHandle::None;
+			if (!isDragging) {
+				ImVec2 mp = ImGui::GetIO().MousePos;
+				glm::vec2 m(mp.x, mp.y);
+				if (InsideView(m)) hot = HitTestHandles(mn, mx, m);
+			}
+			if (hot != RectHandle::None) ImGui::SetMouseCursor(CursorFor(hot));
+
+			const ImU32 outline = IM_COL32(0, 170, 255, 255);
+			const ImU32 fill = IM_COL32(255, 255, 255, 255);
+			const ImU32 fillHot = IM_COL32(255, 210, 60, 255);
+
+			dl->AddRect(ImVec2(mn.x, mn.y), ImVec2(mx.x, mx.y), outline, 0.0f, 0, 1.5f);
+
+			const float half = handleSize * 0.5f;
+			for (const HandleDef& h : GetHandles(mn, mx)) {
+				ImVec2 a(h.pos.x - half, h.pos.y - half);
+				ImVec2 b(h.pos.x + half, h.pos.y + half);
+				dl->AddRectFilled(a, b, hot == h.id ? fillHot : fill);
+				dl->AddRect(a, b, outline, 0.0f, 0, 1.5f);
+			}
+		}
+	}
+
+	dl->PopClipRect();
 }
 
 bool GUIGizmos::BeginDrag(Object* obj, RectHandle handle) {

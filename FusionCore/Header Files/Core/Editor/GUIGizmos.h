@@ -7,6 +7,14 @@ enum class RectHandle {
     TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left
 };
 
+struct PickState {
+    Object* drawable = nullptr;                 
+    Object* border = nullptr;                   
+    float   borderArea = 1e18f;
+    Object* container = nullptr;               
+    float   containerArea = 1e18f;
+};
+
 class GUIGizmos
 {
 public:
@@ -47,11 +55,13 @@ private:
     void ApplyDrag();
     void EndDrag();
 
+    void DrawOutlinesRecursive(ImDrawList* dl, Object* node, float scale, Object* selected, Object* hovered) const;
+
     bool ViewValid() const;
     bool InsideView(glm::vec2 p) const;
     bool GetScreenRect(RectTransformComponent* rt, glm::vec2& mn, glm::vec2& mx, float& scale) const;
     RectHandle HitTestHandles(glm::vec2 mn, glm::vec2 mx, glm::vec2 mouse) const;
     Object* PickElementAt(glm::vec2 mouse) const;
-    void PickRecursive(Object* node, float scale, glm::vec2 mouse, Object*& best) const;
+    void PickRecursive(Object* node, float scale, glm::vec2 mouse, PickState& state) const;
 };
 
