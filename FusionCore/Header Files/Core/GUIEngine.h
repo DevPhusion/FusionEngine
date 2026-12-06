@@ -94,7 +94,7 @@ private:
 	void FlushTextureDeletes();
 
 	std::unordered_map<std::string, ImFont*> fontCache;
-	bool ownsContext = false;
+	bool ownsContext = false, ownsPlatform = false, ownsRenderer = false;
 	bool initialized = false;
 	std::unordered_map<Object*, std::vector<IUIDrawable*>> drawables;
 };

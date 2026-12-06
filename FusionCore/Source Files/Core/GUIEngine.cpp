@@ -15,18 +15,26 @@ void GUIEngine::Initialize(GLFWwindow* window) {
 	if (initialized) return;
 	initialized = true;
 
-	if (ImGui::GetCurrentContext()) return;
+	if (!ImGui::GetCurrentContext()) {
+		IMGUI_CHECKVERSION();
+		ImGui::CreateContext();
+		ownsContext = true;
+		ImGuiIO& io = ImGui::GetIO();
+		io.IniFilename = nullptr;
+		io.LogFilename = nullptr;
+	}
 
-	IMGUI_CHECKVERSION();
-	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
-	io.IniFilename = nullptr;
-	io.LogFilename = nullptr;
-
-	ImGui_ImplGlfw_InitForOpenGL(window, true);
-	ImGui_ImplOpenGL3_Init("#version 330");
-	ownsContext = true;
+	if (!io.BackendPlatformUserData) {
+		ImGui_ImplGlfw_InitForOpenGL(window, true);
+		ownsPlatform = true;
+	}
+	if (!io.BackendRendererUserData) {
+		ImGui_ImplOpenGL3_Init("#version 330");
+		ownsRenderer = true;
+	}
 }
+
 
 void GUIEngine::Shutdown() {
 	for (auto& [path, entry] : textureCache) glDeleteTextures(1, &entry.first);
@@ -34,18 +42,22 @@ void GUIEngine::Shutdown() {
 	for (auto& pending : pendingTextureDeletes) glDeleteTextures(1, &pending.id);
 	pendingTextureDeletes.clear();
 
-	if (ownsContext) {
-		ImGui_ImplOpenGL3_Shutdown();
-		ImGui_ImplGlfw_Shutdown();
-		ImGui::DestroyContext();
-		ownsContext = false;
-	}
+	if (ownsRenderer) { ImGui_ImplOpenGL3_Shutdown(); ownsRenderer = false; }
+	if (ownsPlatform) { ImGui_ImplGlfw_Shutdown();    ownsPlatform = false; }
+	if (ownsContext) { ImGui::DestroyContext();      ownsContext = false; }
 	initialized = false;
 	drawables.clear();
 }
 
 void GUIEngine::RenderPlayer(int vpX, int vpY, int vpW, int vpH, int windowW, int windowH) {
-	if (!ownsContext || vpW <= 0 || vpH <= 0) return;
+	if (vpW <= 0 || vpH <= 0) return;
+
+	if (!initialized) {
+		GLFWwindow* window = glfwGetCurrentContext();
+		if (!window) return;
+		Initialize(window);
+	}
+	if (!ImGui::GetCurrentContext()) return;
 
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();

@@ -173,7 +173,6 @@ int main(int argc, char* argv[]) {
 	AudioManager::getInstance().Initialize();
 	Renderer::getInstance().Setup(&ObjectManager::getInstance().allObjects);
 	InputManager::getInstance().Setup(window);
-	GUIEngine::getInstance().Initialize(window);
 	EngineManager::getInstance().Setup(window);
 	PhysicsEngine::getInstance().Setup(&ObjectManager::getInstance().allObjects);
 	Camera::getInstance().Setup();
@@ -254,7 +253,6 @@ int main(int argc, char* argv[]) {
 	}
 
 	AudioManager::getInstance().Shutdown();
-	GUIEngine::getInstance().Shutdown();
 	glfwDestroyWindow(window);
 	glfwTerminate();
 	return 0;
