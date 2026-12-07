@@ -26,7 +26,7 @@ void GUIEngine::Initialize(GLFWwindow* window) {
 
 	ImGuiIO& io = ImGui::GetIO();
 	if (!io.BackendPlatformUserData) {
-		ImGui_ImplGlfw_InitForOpenGL(window, true);
+		ImGui_ImplGlfw_InitForOpenGL(window, false);
 		ownsPlatform = true;
 	}
 	if (!io.BackendRendererUserData) {
