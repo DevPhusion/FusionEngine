@@ -3231,13 +3231,53 @@ namespace {
 		EnableAddChild<CanvasComponent>(canvasClass);
 		EnableRemoveObject<CanvasComponent>(canvasClass);
 
+		py::enum_<AnchorPreset>(m, "AnchorPreset",
+			"Common anchor layouts for a RectTransformComponent")
+			.value("Custom", AnchorPreset::Custom, "Anchors don't match any preset")
+			.value("Center", AnchorPreset::Center)
+			.value("TopLeft", AnchorPreset::TopLeft)
+			.value("TopCenter", AnchorPreset::TopCenter)
+			.value("TopRight", AnchorPreset::TopRight)
+			.value("BottomLeft", AnchorPreset::BottomLeft)
+			.value("BottomCenter", AnchorPreset::BottomCenter)
+			.value("BottomRight", AnchorPreset::BottomRight)
+			.value("FullRect", AnchorPreset::FullRect)
+			.value("CenterLeft", AnchorPreset::CenterLeft)
+			.value("CenterRight", AnchorPreset::CenterRight)
+			.value("LeftWide", AnchorPreset::LeftWide)
+			.value("TopWide", AnchorPreset::TopWide)
+			.value("RightWide", AnchorPreset::RightWide)
+			.value("BottomWide", AnchorPreset::BottomWide)
+			.value("VCenterWide", AnchorPreset::VCenterWide)
+			.value("HCenterWide", AnchorPreset::HCenterWide);
+
+		py::enum_<RectSide>(m, "RectSide", "One edge of a UI rect")
+			.value("Left", RectSide::Left)
+			.value("Top", RectSide::Top)
+			.value("Right", RectSide::Right)
+			.value("Bottom", RectSide::Bottom);
+
+		py::enum_<GrowDirection>(m, "GrowDirection",
+			"Which way a rect expands when min_size is larger than its anchored size")
+			.value("Begin", GrowDirection::Begin, "Grow toward the left/top")
+			.value("End", GrowDirection::End, "Grow toward the right/bottom")
+			.value("Both", GrowDirection::Both, "Grow equally in both directions");
+
+		py::enum_<PresetResizeMode>(m, "PresetResizeMode",
+			"How set_anchors_and_offsets_preset() sizes the rect")
+			.value("MinSize", PresetResizeMode::MinSize, "Use min_size")
+			.value("KeepWidth", PresetResizeMode::KeepWidth, "Keep width, use min_size height")
+			.value("KeepHeight", PresetResizeMode::KeepHeight, "Keep height, use min_size width")
+			.value("KeepSize", PresetResizeMode::KeepSize, "Keep the current size");
+
 		auto rectClass = py::class_<RectTransformComponent>(m, "RectTransformComponent",
 			"Anchor-based 2D layout for UI Objects. The final rect is "
 			"anchors (fractions of the parent rect) + pixel offsets, clamped to min_size.")
+
 			.def_property("anchor_min",
 				[](RectTransformComponent& self) { return self.anchorMin; },
 				[](RectTransformComponent& self, glm::vec2 a) { self.SetAnchors(a, self.anchorMax); },
-				"Lower-left (top-left in canvas space) anchor as a 0-1 fraction of the parent rect")
+				"Top-left anchor as a 0-1 fraction of the parent rect")
 			.def("set_anchor_min", [](RectTransformComponent& self, glm::vec2 a) {
 			self.SetAnchors(a, self.anchorMax);
 				}, py::arg("anchor_min"),
@@ -3246,7 +3286,7 @@ namespace {
 			.def_property("anchor_max",
 				[](RectTransformComponent& self) { return self.anchorMax; },
 				[](RectTransformComponent& self, glm::vec2 a) { self.SetAnchors(self.anchorMin, a); },
-				"Opposite-corner anchor as a 0-1 fraction of the parent rect")
+				"Bottom-right anchor as a 0-1 fraction of the parent rect")
 			.def("set_anchor_max", [](RectTransformComponent& self, glm::vec2 a) {
 			self.SetAnchors(self.anchorMin, a);
 				}, py::arg("anchor_max"),
@@ -3259,6 +3299,39 @@ namespace {
 				"    ```python\n"
 				"    rt.set_anchors(Vector2(0, 0), Vector2(1, 1))  # stretch to fill parent\n"
 				"    ```")
+
+			.def("get_anchor", &RectTransformComponent::GetAnchor, py::arg("side"),
+				"Anchor value for one edge")
+			.def("set_anchor", &RectTransformComponent::SetAnchor,
+				py::arg("side"), py::arg("value"),
+				py::arg("keep_offset") = false, py::arg("push_opposite_anchor") = true,
+				"Set one edge's anchor. With keep_offset=False the offsets are recalculated so "
+				"the edge stays where it is. If the anchor would cross the opposite one, "
+				"push_opposite_anchor=True moves the opposite anchor with it, otherwise the "
+				"value stops at the opposite anchor.")
+
+			.def_property("anchor_preset",
+				[](RectTransformComponent& self) { return self.anchorPreset; },
+				[](RectTransformComponent& self, AnchorPreset p) { self.SetAnchorPreset(p); },
+				"Current AnchorPreset. Setting it applies the preset, keeping the current size "
+				"with no margin.")
+			.def("set_anchor_preset", &RectTransformComponent::SetAnchorPreset, py::arg("preset"),
+				"Set anchor_preset. See the anchor_preset property.")
+			.def("set_anchors_preset", &RectTransformComponent::SetAnchorsPreset,
+				py::arg("preset"), py::arg("keep_offsets") = false,
+				"Apply a preset's anchors only. With keep_offsets=False the offsets are "
+				"recalculated so the rect stays in place; with True the offset values are left "
+				"unchanged, so the rect may move. Custom does nothing.")
+			.def("set_anchors_and_offsets_preset", &RectTransformComponent::SetAnchorsAndOffsetsPreset,
+				py::arg("preset"), py::arg("mode") = PresetResizeMode::KeepSize, py::arg("margin") = 0.0f,
+				"Apply a preset's anchors and reposition the rect to match, inset by margin. "
+				"Custom does nothing.\n\n"
+				"Example:\n"
+				"    ```python\n"
+				"    rt.set_anchors_and_offsets_preset(AnchorPreset.BottomRight, margin=16)\n"
+				"    ```")
+			.def("detect_anchor_preset", &RectTransformComponent::DetectAnchorPreset,
+				"The AnchorPreset matching the current anchors, or Custom")
 
 			.def_property("offset_min",
 				[](RectTransformComponent& self) { return self.offsetMin; },
@@ -3282,12 +3355,11 @@ namespace {
 				py::arg("offset_min"), py::arg("offset_max"),
 				"Set both offsets at once")
 
-			.def_property("min_size",
-				[](RectTransformComponent& self) { return self.minSize; },
-				[](RectTransformComponent& self, glm::vec2 s) { self.SetMinSize(s); },
-				"Minimum resolved size in pixels. Clamped to >= 0.")
-			.def("set_min_size", &RectTransformComponent::SetMinSize, py::arg("min_size"),
-				"Set min_size. See the min_size property.")
+			.def("get_offset", &RectTransformComponent::GetOffset, py::arg("side"),
+				"Pixel offset for one edge")
+			.def("set_offset", &RectTransformComponent::SetOffset,
+				py::arg("side"), py::arg("value"),
+				"Set the pixel offset for one edge")
 
 			.def("set_anchored_rect", &RectTransformComponent::SetAnchoredRect,
 				py::arg("center"), py::arg("size"),
@@ -3299,11 +3371,39 @@ namespace {
 				"    rt.set_anchored_rect(Vector2(0, 0), Vector2(200, 50))\n"
 				"    ```")
 
+			.def_property("min_size",
+				[](RectTransformComponent& self) { return self.minSize; },
+				[](RectTransformComponent& self, glm::vec2 s) { self.SetMinSize(s); },
+				"Minimum resolved size in pixels. Clamped to >= 0.")
+			.def("set_min_size", &RectTransformComponent::SetMinSize, py::arg("min_size"),
+				"Set min_size. See the min_size property.")
+
+			.def_property("grow_horizontal",
+				[](RectTransformComponent& self) { return self.growH; },
+				[](RectTransformComponent& self, GrowDirection g) { self.SetGrowDirection(g, self.growV); },
+				"Horizontal GrowDirection used when min_size.x is applied")
+			.def("set_grow_horizontal", [](RectTransformComponent& self, GrowDirection g) {
+			self.SetGrowDirection(g, self.growV);
+				}, py::arg("grow_horizontal"),
+					"Set grow_horizontal. See the grow_horizontal property.")
+
+			.def_property("grow_vertical",
+				[](RectTransformComponent& self) { return self.growV; },
+				[](RectTransformComponent& self, GrowDirection g) { self.SetGrowDirection(self.growH, g); },
+				"Vertical GrowDirection used when min_size.y is applied")
+			.def("set_grow_vertical", [](RectTransformComponent& self, GrowDirection g) {
+			self.SetGrowDirection(self.growH, g);
+				}, py::arg("grow_vertical"),
+					"Set grow_vertical. See the grow_vertical property.")
+
+			.def("set_grow_direction", &RectTransformComponent::SetGrowDirection,
+				py::arg("horizontal"), py::arg("vertical"),
+				"Set both grow directions at once")
+
 			.def_property_readonly("is_stretched",
 				[](RectTransformComponent& self) { return self.IsStretched(); },
 				"True if anchor_min != anchor_max on at least one axis, i.e. the rect "
 				"grows/shrinks with its parent")
-
 			.def_property_readonly("rect_position",
 				[](RectTransformComponent& self) { return self.GetRect().pos; },
 				"Resolved top-left position of the rect in canvas units. Updated when the "
@@ -3311,20 +3411,20 @@ namespace {
 			.def_property_readonly("rect_size",
 				[](RectTransformComponent& self) { return self.GetRect().size; },
 				"Resolved size of the rect in canvas units. Updated when the canvas next "
-				"resolves its layout.");
-
-		EnableGetComponent<RectTransformComponent>(rectClass);
-		EnableHasComponent<RectTransformComponent>(rectClass);
-		RegisterComponentGetter<RectTransformComponent>(rectClass);
-		EnableGetOwner<RectTransformComponent>(rectClass);
-		RegisterComponentRemover<RectTransformComponent>(rectClass);
-		RegisterComponentAdder<RectTransformComponent>(rectClass,
-			[](Object& obj) { return std::make_unique<RectTransformComponent>(&obj); });
-		EnableAddComponent<RectTransformComponent>(rectClass);
-		EnableRemoveComponent<RectTransformComponent>(rectClass);
-		EnableAddObject<RectTransformComponent>(rectClass);
-		EnableAddChild<RectTransformComponent>(rectClass);
-		EnableRemoveObject<RectTransformComponent>(rectClass);
+				"resolves its layout.")
+			.def_property_readonly("current_size",
+				[](RectTransformComponent& self) { return self.GetCurrentSize(); },
+				"Size computed now from the anchors, offsets, min_size and the parent's rect")
+			.def_property_readonly("parent_rect_position",
+				[](RectTransformComponent& self) { return self.GetParentRect().pos; },
+				"Top-left position of the parent rect in canvas units")
+			.def_property_readonly("parent_rect_size",
+				[](RectTransformComponent& self) { return self.GetParentRect().size; },
+				"Size of the parent rect in canvas units")
+			.def_property_readonly("canvas",
+				[](RectTransformComponent& self) -> CanvasComponent* { return self.FindCanvas(); },
+				py::return_value_policy::reference,
+				"The nearest ancestor CanvasComponent, or None");
 
 		py::enum_<TextComponent::HAlign>(m, "TextHAlign", "Horizontal text alignment")
 			.value("Left", TextComponent::HAlign::Left)
