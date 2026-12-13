@@ -6,6 +6,7 @@
 #include "../../Header Files/Core/Files/Export/ExportPackageReader.h"
 #include "../../Header Files/Core/ObjectManager.h"
 #include "../../Header Files/Core/Editor/GUIGizmos.h"
+#include "../../Header Files/Components/GUI/BoxContainerComponent.h"
 #include <algorithm>
 #include <cfloat>
 #include <cstdint>
@@ -300,14 +301,18 @@ void GUIEngine::RenderCanvases(ImDrawList* dl, glm::vec2 origin, glm::vec2 size)
 		Object* canvasObj = canvas->parent;
 		if (!canvasObj) continue;
 
-		if (canvas->IsLayoutDirty()) {
-			const UiRect root{ glm::vec2(0.0f), canvas->GetCanvasSize() };
+		const UiRect root{ glm::vec2(0.0f), canvas->GetCanvasSize() };
+		BoxContainerComponent* box = canvasObj->GetComponent<BoxContainerComponent>();
+		if (box && box->IsLayoutActive()) {
+			box->Arrange(root);
+		}
+		else {
 			for (Object* child : canvasObj->children) {
 				if (RectTransformComponent* rt = child->GetComponent<RectTransformComponent>())
 					rt->ResolveTree(root);
 			}
-			canvas->ClearLayoutDirty();
 		}
+		canvas->ClearLayoutDirty();
 
 		UIDrawContext ctx;
 		ctx.dl = dl;

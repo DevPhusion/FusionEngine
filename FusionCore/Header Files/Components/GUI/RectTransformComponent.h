@@ -49,6 +49,14 @@ enum class GrowDirection { Begin = 0, End = 1, Both = 2 };
 
 enum class PresetResizeMode { MinSize, KeepWidth, KeepHeight, KeepSize };
 
+enum SizeFlags {
+	SizeShrinkBegin = 0,
+	SizeFill = 1,
+	SizeExpand = 2,
+	SizeShrinkCenter = 4,
+	SizeShrinkEnd = 8
+};
+
 class RectTransformComponent : public ComponentBase<RectTransformComponent>
 {
 public:
@@ -72,6 +80,15 @@ public:
 
 	GrowDirection growH = GrowDirection::End;
 	GrowDirection growV = GrowDirection::End;
+
+	int sizeFlagsH = SizeFill | SizeExpand;
+	int sizeFlagsV = SizeFill | SizeExpand;
+	float stretchRatio = 1.0f;
+
+	glm::vec2 GetCombinedMinSize() const;
+	bool IsInContainer() const;
+	void ResolveAs(const UiRect& r) { rect = r; ResolveChildren(); }
+
 
 	void SetAnchorPreset(AnchorPreset preset);
 	void SetAnchorsPreset(AnchorPreset preset, bool keepOffsets = false);
@@ -101,6 +118,9 @@ public:
 	void MarkDirty();
 private:
 	UiRect ComputeRect(const UiRect& parentRect) const;
+
+	void ResolveChildren();
+	void ProcessContainerChildUI();
 
 	UiRect rect;
 };

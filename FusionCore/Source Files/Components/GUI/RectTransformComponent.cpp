@@ -1,6 +1,7 @@
 #include "../../../Header Files/Components/GUI/RectTransformComponent.h"
 #include "../../../Header Files/Components/GUI/CanvasComponent.h"
 #include "../../../Header Files/Core/Editor/EditorField.h"
+#include "../../../Header Files/Components/GUI/BoxContainerComponent.h"
 #include <imgui/imgui.h>
 #include <algorithm>
 #include <cstdio>
@@ -117,15 +118,16 @@ UiRect RectTransformComponent::ComputeRect(const UiRect& parentRect) const {
 	r.pos = mn;
 	r.size = mx - mn;
 
+	const glm::vec2 combined = GetCombinedMinSize();
 	for (int i = 0; i < 2; ++i) {
-		if (minSize[i] > r.size[i]) {
-			const float deficit = r.size[i] - minSize[i];
+		if (combined[i] > r.size[i]) {
+			const float deficit = r.size[i] - combined[i];
 			const GrowDirection g = (i == 0) ? growH : growV;
 			if (g == GrowDirection::Begin)
 				r.pos[i] += deficit;
 			else if (g == GrowDirection::Both)
 				r.pos[i] += 0.5f * deficit;
-			r.size[i] = minSize[i];
+			r.size[i] = combined[i];
 		}
 	}
 	return r;
@@ -137,18 +139,6 @@ void RectTransformComponent::Resolve(const UiRect& parentRect) {
 		return;
 	}
 	rect = ComputeRect(parentRect);
-}
-
-void RectTransformComponent::ResolveTree(const UiRect& parentRect) {
-	Resolve(parentRect);
-	for (Object* child : parent->children) {
-		if (RectTransformComponent* crt = child->GetComponent<RectTransformComponent>())
-			crt->ResolveTree(rect);
-	}
-}
-
-glm::vec2 RectTransformComponent::GetCurrentSize() const {
-	return ComputeRect(GetParentRect()).size;
 }
 
 AnchorPreset RectTransformComponent::DetectAnchorPreset() const {
@@ -288,6 +278,77 @@ void RectTransformComponent::SetGrowDirection(GrowDirection horizontal, GrowDire
 	MarkDirty();
 }
 
+void RectTransformComponent::ResolveTree(const UiRect& parentRect) {
+	Resolve(parentRect);
+	ResolveChildren();
+}
+
+void RectTransformComponent::ResolveChildren() {
+	BoxContainerComponent* box = parent->GetComponent<BoxContainerComponent>();
+	if (box && box->IsLayoutActive()) {
+		box->Arrange(rect);
+		return;
+	}
+	for (Object* child : parent->children) {
+		if (RectTransformComponent* crt = child->GetComponent<RectTransformComponent>())
+			crt->ResolveTree(rect);
+	}
+}
+
+glm::vec2 RectTransformComponent::GetCombinedMinSize() const {
+	BoxContainerComponent* box = parent->GetComponent<BoxContainerComponent>();
+	if (box && box->IsLayoutActive())
+		return glm::max(minSize, box->GetContentMinSize());
+	return minSize;
+}
+
+bool RectTransformComponent::IsInContainer() const {
+	if (!parent || !parent->parent) return false;
+	BoxContainerComponent* box = parent->parent->GetComponent<BoxContainerComponent>();
+	return box && box->IsLayoutActive();
+}
+
+glm::vec2 RectTransformComponent::GetCurrentSize() const {
+	if (IsInContainer()) return rect.size;
+	return ComputeRect(GetParentRect()).size;
+}
+
+void RectTransformComponent::ProcessContainerChildUI() {
+	static const char* sizeNames[] = { "Fill", "Shrink Begin", "Shrink Center", "Shrink End" };
+	static const int sizeValues[] = { SizeFill, SizeShrinkBegin, SizeShrinkCenter, SizeShrinkEnd };
+	static const char* yesNo[] = { "No", "Yes" };
+
+	auto axis = [&](int& flags, const char* sizeLabel, const char* sizeId,
+		const char* expandLabel, const char* expandId) {
+			int mode = 0;
+			for (int i = 0; i < 4; ++i)
+				if ((flags & ~SizeExpand) == sizeValues[i]) mode = i;
+			int expand = (flags & SizeExpand) ? 1 : 0;
+
+			EditorField::ComboScene(parent, sizeLabel, sizeId, &mode, sizeNames, 4, [&] {
+				flags = sizeValues[mode] | (flags & SizeExpand);
+				MarkDirty();
+				});
+			EditorField::ComboScene(parent, expandLabel, expandId, &expand, yesNo, 2, [&] {
+				flags = (flags & ~SizeExpand) | (expand ? SizeExpand : 0);
+				MarkDirty();
+				});
+		};
+
+	axis(sizeFlagsH, "Size H ", "##RtSizeH", "Expand H ", "##RtExpH");
+	axis(sizeFlagsV, "Size V ", "##RtSizeV", "Expand V ", "##RtExpV");
+
+	EditorField::InputFloatScene(parent, "Stretch Ratio ", "##RtRatio", &stretchRatio, [&] {
+		stretchRatio = std::max(stretchRatio, 0.0f);
+		MarkDirty();
+		}, "%.2f");
+
+	float ms[2] = { minSize.x, minSize.y };
+	EditorField::InputFloat2Scene(parent, "Min Size ", "##RtMinSize", ms, [&] {
+		SetMinSize(glm::vec2(ms[0], ms[1]));
+		});
+}
+
 void RectTransformComponent::ProcessInspectorUI() {
 	static const char* anchorPresetNames[] = {
 		"Custom", "Center", "Top Left", "Top Center", "Top Right",
@@ -297,6 +358,8 @@ void RectTransformComponent::ProcessInspectorUI() {
 		"VCenter Wide", "HCenter Wide"
 	};
 	static const char* growNames[] = { "Begin", "End", "Both" };
+
+	if (IsInContainer()) { ProcessContainerChildUI(); return; }
 
 	if (!IsStretched()) {
 		const glm::vec2 size = offsetMax - offsetMin;
@@ -385,6 +448,9 @@ void RectTransformComponent::CopyTo(Object* other) {
 	target->growV = growV;
 	target->rect = rect;
 	target->anchorPreset = anchorPreset;
+	target->sizeFlagsH = sizeFlagsH;
+	target->sizeFlagsV = sizeFlagsV;
+	target->stretchRatio = stretchRatio;
 	target->MarkDirty();
 }
 
@@ -398,6 +464,9 @@ void RectTransformComponent::Serialize(BinaryWriter& w) {
 	w.Write((int)anchorPreset);
 	w.Write((int)growH);
 	w.Write((int)growV);
+	w.Write(sizeFlagsH);
+	w.Write(sizeFlagsV);
+	w.Write(stretchRatio);
 }
 
 void RectTransformComponent::Deserialize(BinaryReader& r) {
@@ -410,4 +479,7 @@ void RectTransformComponent::Deserialize(BinaryReader& r) {
 	anchorPreset = (AnchorPreset)r.Read<int>();
 	growH = (GrowDirection)r.Read<int>();
 	growV = (GrowDirection)r.Read<int>();
+	sizeFlagsH = r.Read<int>();
+	sizeFlagsV = r.Read<int>();
+	stretchRatio = r.Read<float>();
 }

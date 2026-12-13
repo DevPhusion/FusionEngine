@@ -19,6 +19,7 @@
 #include "GUI/TextComponent.h"
 #include "GUI/PanelComponent.h"
 #include "GUI/ButtonComponent.h"
+#include "GUI/BoxContainerComponent.h"
 
 namespace {
 	std::unique_ptr<Component> CreateComponentFromName(Object* parent, std::string name) {
@@ -75,6 +76,9 @@ namespace {
 		}
 		if (name == "Button Component") {
 			return std::make_unique<ButtonComponent>(parent);
+		}
+		if (name == "Box Container Component") {
+			return std::make_unique<BoxContainerComponent>(parent);
 		}
 		if (name == "Script Component") {
 			return std::make_unique<ScriptComponent>(parent, "");

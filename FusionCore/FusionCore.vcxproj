@@ -155,6 +155,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Source Files\Components\GUI\BoxContainerComponent.cpp" />
     <ClCompile Include="Source Files\Core\RichText.cpp" />
     <ClCompile Include="Source Files\Components\GUI\ButtonComponent.cpp" />
     <ClCompile Include="Source Files\Components\GUI\PanelComponent.cpp" />
@@ -257,6 +258,7 @@
     <ClCompile Include="Source Files\Components\GUI\TextComponent.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Header Files\Components\GUI\BoxContainerComponent.h" />
     <ClInclude Include="Header Files\Components\GUI\ButtonComponent.h" />
     <ClInclude Include="Header Files\Core\Editor\GUIGizmos.h" />
     <ClInclude Include="Header Files\Core\GUIEngine.h" />
