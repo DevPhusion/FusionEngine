@@ -72,6 +72,13 @@ namespace {
 		}
 	}
 
+	GrowDirection GrowForAnchors(float aMin, float aMax) {
+		if (aMin != aMax) return GrowDirection::Both;
+		if (aMin <= 0.0f) return GrowDirection::End;
+		if (aMin >= 1.0f) return GrowDirection::Begin;
+		return GrowDirection::Both;
+	}
+
 }
 
 RectTransformComponent::RectTransformComponent(Object* parent) : ComponentBase<RectTransformComponent>(parent) {
@@ -102,7 +109,7 @@ UiRect RectTransformComponent::GetParentRect() const {
 	if (CanvasComponent* canvas = p->GetComponent<CanvasComponent>())
 		return UiRect{ glm::vec2(0.0f), canvas->GetCanvasSize() };
 	if (RectTransformComponent* prt = p->GetComponent<RectTransformComponent>())
-		return prt->rect;
+		return prt->IsInContainer() ? prt->rect : prt->ComputeRect(prt->GetParentRect());
 	return UiRect{};
 }
 
@@ -174,10 +181,11 @@ void RectTransformComponent::SetAnchorsAndOffsetsPreset(AnchorPreset preset, Pre
 	if (!GetPresetAnchors(preset, mn, mx)) return;
 
 	glm::vec2 newSize = GetCurrentSize();
+	const glm::vec2 combined = GetCombinedMinSize();
 	switch (mode) {
-	case PresetResizeMode::MinSize:    newSize = minSize; break;
-	case PresetResizeMode::KeepWidth:  newSize.y = minSize.y; break;
-	case PresetResizeMode::KeepHeight: newSize.x = minSize.x; break;
+	case PresetResizeMode::MinSize:    newSize = combined; break;
+	case PresetResizeMode::KeepWidth:  newSize.y = combined.y; break;
+	case PresetResizeMode::KeepHeight: newSize.x = combined.x; break;
 	case PresetResizeMode::KeepSize:   break;
 	}
 
@@ -196,7 +204,12 @@ void RectTransformComponent::SetAnchorPreset(AnchorPreset preset) {
 		anchorPreset = preset;
 		return;
 	}
-	SetAnchorsAndOffsetsPreset(preset, PresetResizeMode::KeepSize, 0.0f);
+	glm::vec2 mn, mx;
+	if (!GetPresetAnchors(preset, mn, mx)) return;
+
+	const PresetResizeMode mode = (mn == mx) ? PresetResizeMode::KeepSize : PresetResizeMode::MinSize;
+	SetAnchorsAndOffsetsPreset(preset, mode, 0.0f);
+	SetGrowDirection(GrowForAnchors(mn.x, mx.x), GrowForAnchors(mn.y, mx.y));
 }
 
 float RectTransformComponent::GetAnchor(RectSide side) const {
@@ -269,6 +282,27 @@ void RectTransformComponent::SetMinSize(glm::vec2 ms) {
 
 void RectTransformComponent::SetAnchoredRect(glm::vec2 center, glm::vec2 size) {
 	SetOffsets(center - size * 0.5f, center + size * 0.5f);
+}
+
+glm::vec2 RectTransformComponent::GetPosition() const {
+	const UiRect parentRect = GetParentRect();
+	const UiRect current = IsInContainer() ? rect : ComputeRect(parentRect);
+	return current.pos - parentRect.pos;
+}
+
+void RectTransformComponent::SetLocalRect(glm::vec2 position, glm::vec2 size) {
+	const glm::vec2 parentSize = GetParentRect().size;
+	SetOffsets(position - anchorMin * parentSize, position + size - anchorMax * parentSize);
+}
+
+void RectTransformComponent::SetPosition(glm::vec2 position) {
+	if (IsInContainer()) return;
+	SetLocalRect(position, GetCurrentSize());
+}
+
+void RectTransformComponent::SetSize(glm::vec2 size) {
+	if (IsInContainer()) return;
+	SetLocalRect(GetPosition(), glm::max(size, GetCombinedMinSize()));
 }
 
 void RectTransformComponent::SetGrowDirection(GrowDirection horizontal, GrowDirection vertical) {
@@ -361,22 +395,38 @@ void RectTransformComponent::ProcessInspectorUI() {
 
 	if (IsInContainer()) { ProcessContainerChildUI(); return; }
 
-	if (!IsStretched()) {
-		const glm::vec2 size = offsetMax - offsetMin;
-		const glm::vec2 center = (offsetMin + offsetMax) * 0.5f;
+	int preset = (int)anchorPreset;
+	EditorField::ComboScene(parent, "Anchor Preset ", "##AnchorPreset", &preset, anchorPresetNames, 17, [&] {
+		SetAnchorPreset((AnchorPreset)preset);
+		});
 
-		float pos[2] = { center.x, center.y };
-		EditorField::InputFloat2Scene(parent, "Position ", "##RtPos", pos, [&] {
-			SetAnchoredRect(glm::vec2(pos[0], pos[1]), size);
-			});
+	ImGui::Separator();
 
-		float sz[2] = { size.x, size.y };
-		EditorField::InputFloat2Scene(parent, "Size ", "##RtSize", sz, [&] {
-			SetAnchoredRect(center, glm::max(glm::vec2(sz[0], sz[1]), glm::vec2(0.0f)));
-			});
+	const glm::vec2 position = GetPosition();
+	float pos[2] = { position.x, position.y };
+	EditorField::InputFloat2Scene(parent, "Position ", "##RtPos", pos, [&] {
+		SetPosition(glm::vec2(pos[0], pos[1]));
+		});
 
-		ImGui::Separator();
-	}
+	const glm::vec2 size = GetCurrentSize();
+	float sz[2] = { size.x, size.y };
+	EditorField::InputFloat2Scene(parent, "Size ", "##RtSize", sz, [&] {
+		SetSize(glm::vec2(sz[0], sz[1]));
+		});
+
+	ImGui::Separator();
+
+	float amin[2] = { anchorMin.x, anchorMin.y };
+	EditorField::InputFloat2Scene(parent, "Anchor Min (L, T) ", "##RtAnchorMin", amin, [&] {
+		if (amin[0] != anchorMin.x) SetAnchor(RectSide::Left, amin[0]);
+		if (amin[1] != anchorMin.y) SetAnchor(RectSide::Top, amin[1]);
+		}, "%.2f");
+
+	float amax[2] = { anchorMax.x, anchorMax.y };
+	EditorField::InputFloat2Scene(parent, "Anchor Max (R, B) ", "##RtAnchorMax", amax, [&] {
+		if (amax[0] != anchorMax.x) SetAnchor(RectSide::Right, amax[0]);
+		if (amax[1] != anchorMax.y) SetAnchor(RectSide::Bottom, amax[1]);
+		}, "%.2f");
 
 	float omn[2] = { offsetMin.x, offsetMin.y };
 	EditorField::InputFloat2Scene(parent, "Offset Min (L, T) ", "##RtOffMin", omn, [&] {
@@ -387,23 +437,6 @@ void RectTransformComponent::ProcessInspectorUI() {
 	EditorField::InputFloat2Scene(parent, "Offset Max (R, B) ", "##RtOffMax", omx, [&] {
 		SetOffsets(offsetMin, glm::vec2(omx[0], omx[1]));
 		});
-
-	ImGui::Separator();
-
-	int preset = (int)anchorPreset;
-	EditorField::ComboScene(parent, "Anchor Preset ", "##AnchorPreset", &preset, anchorPresetNames, 17, [&] {
-		SetAnchorPreset((AnchorPreset)preset);
-		});
-
-	float amin[2] = { anchorMin.x, anchorMin.y };
-	EditorField::InputFloat2Scene(parent, "Anchor Min ", "##RtAnchorMin", amin, [&] {
-		SetAnchors(glm::vec2(amin[0], amin[1]), anchorMax);
-		}, "%.2f");
-
-	float amax[2] = { anchorMax.x, anchorMax.y };
-	EditorField::InputFloat2Scene(parent, "Anchor Max ", "##RtAnchorMax", amax, [&] {
-		SetAnchors(anchorMin, glm::vec2(amax[0], amax[1]));
-		}, "%.2f");
 
 	ImGui::Separator();
 

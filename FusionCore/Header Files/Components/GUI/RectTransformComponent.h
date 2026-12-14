@@ -89,7 +89,6 @@ public:
 	bool IsInContainer() const;
 	void ResolveAs(const UiRect& r) { rect = r; ResolveChildren(); }
 
-
 	void SetAnchorPreset(AnchorPreset preset);
 	void SetAnchorsPreset(AnchorPreset preset, bool keepOffsets = false);
 	void SetAnchorsAndOffsetsPreset(AnchorPreset preset, PresetResizeMode mode = PresetResizeMode::MinSize, float margin = 0.0f);
@@ -106,6 +105,10 @@ public:
 	void SetAnchoredRect(glm::vec2 centerFromAnchor, glm::vec2 size);
 	void SetGrowDirection(GrowDirection horizontal, GrowDirection vertical);
 
+	glm::vec2 GetPosition() const;
+	void SetPosition(glm::vec2 position);
+	void SetSize(glm::vec2 size);
+
 	glm::vec2 GetCurrentSize() const;
 	bool IsStretched() const { return anchorMin != anchorMax; }
 	const UiRect& GetRect() const { return rect; }
@@ -119,6 +122,7 @@ public:
 private:
 	UiRect ComputeRect(const UiRect& parentRect) const;
 
+	void SetLocalRect(glm::vec2 position, glm::vec2 size);
 	void ResolveChildren();
 	void ProcessContainerChildUI();
 
