@@ -3270,6 +3270,22 @@ namespace {
 			.value("KeepHeight", PresetResizeMode::KeepHeight, "Keep height, use min_size width")
 			.value("KeepSize", PresetResizeMode::KeepSize, "Keep the current size");
 
+		py::enum_<SizeFlags>(m, "SizeFlags", py::arithmetic(),
+			"Bit flags for RectTransformComponent.size_flags_horizontal / size_flags_vertical, "
+			"controlling how a child is sized inside a container. Combine with |, e.g. "
+			"SizeFlags.FILL | SizeFlags.EXPAND (the result is a plain int, which the "
+			"size_flags properties accept).")
+			.value("SHRINK_BEGIN", SizeShrinkBegin,
+				"Keep minimum size and align to the start (left/top) of the slot")
+			.value("FILL", SizeFill,
+				"Stretch to fill the slot on this axis")
+			.value("EXPAND", SizeExpand,
+				"Claim a share of leftover space along the container's main axis (see stretch_ratio)")
+			.value("SHRINK_CENTER", SizeShrinkCenter,
+				"Keep minimum size and center within the slot")
+			.value("SHRINK_END", SizeShrinkEnd,
+				"Keep minimum size and align to the end (right/bottom) of the slot");
+
 		auto rectClass = py::class_<RectTransformComponent>(m, "RectTransformComponent",
 			"Anchor-based 2D layout for UI Objects. The final rect is "
 			"anchors (fractions of the parent rect) + pixel offsets, clamped to min_size.")
@@ -3399,7 +3415,56 @@ namespace {
 			.def("set_grow_direction", &RectTransformComponent::SetGrowDirection,
 				py::arg("horizontal"), py::arg("vertical"),
 				"Set both grow directions at once")
+				.def_property("size_flags_horizontal",
+					[](RectTransformComponent& self) { return self.sizeFlagsH; },
+					[](RectTransformComponent& self, int f) {
+						self.sizeFlagsH = f;
+						self.MarkDirty();
+					},
+					"SizeFlags controlling this rect's horizontal sizing inside a container. "
+					"Defaults to SizeFlags.FILL | SizeFlags.EXPAND. Ignored when the parent is not a container.")
+			.def("set_size_flags_horizontal", [](RectTransformComponent& self, int f) {
+			self.sizeFlagsH = f;
+			self.MarkDirty();
+				}, py::arg("size_flags_horizontal"),
+					"Set size_flags_horizontal. See the size_flags_horizontal property.")
 
+			.def_property("size_flags_vertical",
+				[](RectTransformComponent& self) { return self.sizeFlagsV; },
+				[](RectTransformComponent& self, int f) {
+					self.sizeFlagsV = f;
+					self.MarkDirty();
+				},
+				"SizeFlags controlling this rect's vertical sizing inside a container. "
+				"Defaults to SizeFlags.FILL | SizeFlags.EXPAND. Ignored when the parent is not a container.")
+			.def("set_size_flags_vertical", [](RectTransformComponent& self, int f) {
+			self.sizeFlagsV = f;
+			self.MarkDirty();
+				}, py::arg("size_flags_vertical"),
+					"Set size_flags_vertical. See the size_flags_vertical property.")
+
+			.def_property("stretch_ratio",
+				[](RectTransformComponent& self) { return self.stretchRatio; },
+				[](RectTransformComponent& self, float r) {
+					self.stretchRatio = std::max(r, 0.0f);
+					self.MarkDirty();
+				},
+				"Relative share of leftover space this rect receives along a container's main "
+				"axis when SizeFlags.EXPAND is set. Defaults to 1. Clamped to >= 0.")
+			.def("set_stretch_ratio", [](RectTransformComponent& self, float r) {
+			self.stretchRatio = std::max(r, 0.0f);
+			self.MarkDirty();
+				}, py::arg("stretch_ratio"),
+					"Set stretch_ratio. See the stretch_ratio property.")
+
+			.def_property_readonly("combined_min_size",
+				[](RectTransformComponent& self) { return self.GetCombinedMinSize(); },
+				"Smallest size this rect needs: the larger of min_size and what its children "
+				"(e.g. a container's contents) require")
+			.def_property_readonly("is_in_container",
+				[](RectTransformComponent& self) { return self.IsInContainer(); },
+				"True if this rect's parent is a container that controls its layout, in which "
+				"case anchors, offsets and size flags are driven by the container")
 			.def_property_readonly("is_stretched",
 				[](RectTransformComponent& self) { return self.IsStretched(); },
 				"True if anchor_min != anchor_max on at least one axis, i.e. the rect "
@@ -3425,6 +3490,19 @@ namespace {
 				[](RectTransformComponent& self) -> CanvasComponent* { return self.FindCanvas(); },
 				py::return_value_policy::reference,
 				"The nearest ancestor CanvasComponent, or None");
+
+		EnableGetComponent<RectTransformComponent>(rectClass);
+		EnableHasComponent<RectTransformComponent>(rectClass);
+		RegisterComponentGetter<RectTransformComponent>(rectClass);
+		EnableGetOwner<RectTransformComponent>(rectClass);
+		RegisterComponentRemover<RectTransformComponent>(rectClass);
+		RegisterComponentAdder<RectTransformComponent>(rectClass,
+			[](Object& obj) { return std::make_unique<RectTransformComponent>(&obj); });
+		EnableAddComponent<RectTransformComponent>(rectClass);
+		EnableRemoveComponent<RectTransformComponent>(rectClass);
+		EnableAddObject<RectTransformComponent>(rectClass);
+		EnableAddChild<RectTransformComponent>(rectClass);
+		EnableRemoveObject<RectTransformComponent>(rectClass);
 
 		py::enum_<TextComponent::HAlign>(m, "TextHAlign", "Horizontal text alignment")
 			.value("Left", TextComponent::HAlign::Left)
@@ -3961,6 +4039,101 @@ namespace {
 		EnableAddObject<ButtonComponent>(buttonClass);
 		EnableAddChild<ButtonComponent>(buttonClass);
 		EnableRemoveObject<ButtonComponent>(buttonClass);
+
+		py::enum_<BoxContainerComponent::Direction>(m, "BoxDirection",
+			"Main axis of a BoxContainerComponent")
+			.value("Horizontal", BoxContainerComponent::Direction::Horizontal,
+				"Children are laid out left to right (HBox)")
+			.value("Vertical", BoxContainerComponent::Direction::Vertical,
+				"Children are laid out top to bottom (VBox)");
+
+		py::enum_<BoxContainerComponent::Alignment>(m, "BoxAlignment",
+			"How a BoxContainerComponent positions its children along the main axis when "
+			"there is leftover space (i.e. no child is expanding)")
+			.value("Begin", BoxContainerComponent::Alignment::Begin, "Pack toward the start (left/top)")
+			.value("Center", BoxContainerComponent::Alignment::Center, "Center the children")
+			.value("End", BoxContainerComponent::Alignment::End, "Pack toward the end (right/bottom)");
+
+		auto boxClass = py::class_<BoxContainerComponent>(m, "BoxContainerComponent",
+			"Lays out its child Objects' RectTransformComponents in a single row (HBox) or "
+			"column (VBox). Hidden children and children without a RectTransformComponent are "
+			"skipped. Per-child behavior is controlled by each child's "
+			"RectTransformComponent.size_flags_horizontal / size_flags_vertical and stretch_ratio. "
+			"Adding a BoxContainerComponent automatically adds a RectTransformComponent if missing.\n\n"
+			"Example:\n"
+			"    ```python\n"
+			"    box = self.add_component(BoxContainerComponent)\n"
+			"    box.direction = BoxDirection.Vertical\n"
+			"    box.separation = 8\n"
+			"    child_rt = child.get_component(RectTransformComponent)\n"
+			"    child_rt.size_flags_horizontal = SizeFlags.FILL\n"
+			"    child_rt.size_flags_vertical = SizeFlags.FILL | SizeFlags.EXPAND\n"
+			"    child_rt.stretch_ratio = 2.0\n"
+			"    ```")
+			.def_property("enable",
+				[](BoxContainerComponent& self) { return self.Enabled; },
+				[](BoxContainerComponent& self, bool enable) {
+					self.SetEnabled(enable);
+				},
+				"Whether this component is active. A disabled box container does not lay out its children.")
+			.def("set_enable", [](BoxContainerComponent& self, bool enable) {
+			self.SetEnabled(enable);
+				}, py::arg("enable"),
+					"Set enable. See the enable property.")
+
+			.def_property("direction",
+				[](BoxContainerComponent& self) { return self.direction; },
+				[](BoxContainerComponent& self, BoxContainerComponent::Direction d) {
+					self.direction = d;
+				},
+				"BoxDirection: Horizontal lays children out left to right, Vertical top to bottom. "
+				"Defaults to Horizontal.")
+			.def("set_direction", [](BoxContainerComponent& self, BoxContainerComponent::Direction d) {
+			self.direction = d;
+				}, py::arg("direction"),
+					"Set direction. See the direction property.")
+
+			.def_property("alignment",
+				[](BoxContainerComponent& self) { return self.alignment; },
+				[](BoxContainerComponent& self, BoxContainerComponent::Alignment a) {
+					self.alignment = a;
+				},
+				"BoxAlignment of the children along the main axis. Only has a visible effect "
+				"when there is leftover space, i.e. no child has SizeFlags.EXPAND. "
+				"Defaults to Begin.")
+			.def("set_alignment", [](BoxContainerComponent& self, BoxContainerComponent::Alignment a) {
+			self.alignment = a;
+				}, py::arg("alignment"),
+					"Set alignment. See the alignment property.")
+
+			.def_property("separation",
+				[](BoxContainerComponent& self) { return self.separation; },
+				[](BoxContainerComponent& self, float s) {
+					self.separation = std::max(s, 0.0f);
+				},
+				"Gap between adjacent children along the main axis, in canvas units. "
+				"Clamped to >= 0. Defaults to 4.")
+			.def("set_separation", [](BoxContainerComponent& self, float s) {
+			self.separation = std::max(s, 0.0f);
+				}, py::arg("separation"),
+					"Set separation. See the separation property.")
+
+			.def_property_readonly("content_min_size",
+				[](BoxContainerComponent& self) { return self.GetContentMinSize(); },
+				"Minimum size (Vector2) needed to fit all visible children plus separators");
+
+		EnableGetComponent<BoxContainerComponent>(boxClass);
+		EnableHasComponent<BoxContainerComponent>(boxClass);
+		RegisterComponentGetter<BoxContainerComponent>(boxClass);
+		EnableGetOwner<BoxContainerComponent>(boxClass);
+		RegisterComponentRemover<BoxContainerComponent>(boxClass);
+		RegisterComponentAdder<BoxContainerComponent>(boxClass,
+			[](Object& obj) { return std::make_unique<BoxContainerComponent>(&obj); });
+		EnableAddComponent<BoxContainerComponent>(boxClass);
+		EnableRemoveComponent<BoxContainerComponent>(boxClass);
+		EnableAddObject<BoxContainerComponent>(boxClass);
+		EnableAddChild<BoxContainerComponent>(boxClass);
+		EnableRemoveObject<BoxContainerComponent>(boxClass);
 	}
 
 	void RegisterComponentBindings(py::module_& m) {
