@@ -67,6 +67,7 @@ public:
 	void RenderPlayer(int vpX, int vpY, int vpW, int vpH, int windowW, int windowH);
 
 	void RenderInEditor(ImDrawList* dl, glm::vec2 origin, glm::vec2 size);
+	void RenderOverlay(ImDrawList* dl, glm::vec2 origin, glm::vec2 size);
 
 	bool HasDrawable(Object* owner) const;
 

@@ -200,7 +200,7 @@ void GUIEngine::FlushTextureDeletes() {
 }
 
 unsigned int GUITextureHandle::Resolve(const std::string& path) {
-	if (EngineManager::getInstance().isHeadless) return 0;   
+	if (EngineManager::getInstance().isHeadless && !EngineManager::getInstance().liveTrainingRenderActive.load()) return 0;
 	if (path == loadedPath) return id;                      
 
 	Release();
@@ -320,6 +320,13 @@ void GUIEngine::RenderCanvases(ImDrawList* dl, glm::vec2 origin, glm::vec2 size)
 		ctx.scale = canvas->GetScaleFactor();
 		DrawTree(canvasObj, ctx);
 	}
+}
+
+void GUIEngine::RenderOverlay(ImDrawList* dl, glm::vec2 origin, glm::vec2 size) {
+	if (!dl) return;
+	dl->PushClipRect(ImVec2(origin.x, origin.y), ImVec2(origin.x + size.x, origin.y + size.y), true);
+	RenderCanvases(dl, origin, size);
+	dl->PopClipRect();
 }
 
 void GUIEngine::DrawTree(Object* node, UIDrawContext& ctx) {

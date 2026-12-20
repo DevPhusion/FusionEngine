@@ -6,6 +6,7 @@
 #include "../../../Header Files/Core/Rendering/Renderer.h"
 #include "../../../Header Files/Core/Camera.h"
 #include "../../../Header Files/Core/Editor/EditorField.h"
+#include "../../../Header Files/Core/GUIEngine.h"
 #include <filesystem>
 #include <pybind11/embed.h>
 #include <GLFW/glfw3.h>
@@ -604,5 +605,7 @@ void HeadlessMonitor::DrawLiveTrainingViewTab() {
 
 	const ImVec2 p = ImGui::GetCursorScreenPos();
 	ImGui::Image((ImTextureID)(intptr_t)gameViewport->colorTexture, ImVec2(w, h), ImVec2(0, 1), ImVec2(1, 0));
+	GUIEngine::getInstance().RenderOverlay(ImGui::GetWindowDrawList(),
+		glm::vec2(p.x, p.y), glm::vec2(w, h));
 	ImGui::GetWindowDrawList()->AddRect(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(ImGuiCol_Border), 4.0f);
 }
