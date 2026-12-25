@@ -229,7 +229,7 @@ void Hierarchy::DrawObjectNode(Object* currentObj, char* filter_buffer, char* re
 
 	bool isRoot = (currentObj->parent == nullptr);
 
-	float availWidth = ImGui::GetContentRegionAvail().x;
+	float availWidth = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
 
 	std::vector<std::unique_ptr<Object>>* allObjects = &(ObjectManager::getInstance().allObjects);
 
