@@ -213,26 +213,60 @@ std::string FileSystem::GetParentVirtualPath(const std::string& virtualPath) con
 	return fm.AbsoluteToVirtual(fm.VirtualToAbsolute(virtualPath).parent_path());
 }
 
-bool FileSystem::SubtreeMatchesFilter(const std::string& virtualPath, const std::string& filterLower) const {
+void FileSystem::BuildSearchIndex(SearchNode& node) {
 	FileManager& fm = FileManager::getInstance();
 
-	const std::string rawName = fm.VirtualToAbsolute(virtualPath).filename().string();
-	const bool isDir = fm.IsDirectory(virtualPath);
+	for (auto& child : fm.GetDirectoryContents(node.entry.virtualPath)) {
+		const std::string rawName = child.absolutePath.filename().string();
+		if (child.isDirectory && fm.IsDevOnlyDirectory(rawName))
+			continue;
 
-	if (isDir && FileManager::getInstance().IsDevOnlyDirectory(rawName))
-		return false;
+		SearchNode childNode;
+		childNode.entry = child;
+		childNode.nameLower = ToLower(rawName);
+		if (child.isDirectory)
+			BuildSearchIndex(childNode);
 
-	if (ToLower(rawName).find(filterLower) != std::string::npos)
-		return true;
-
-	if (!isDir)
-		return false;
-
-	for (auto& child : fm.GetDirectoryContents(virtualPath)) {
-		if (SubtreeMatchesFilter(child.virtualPath, filterLower))
-			return true;
+		node.children.push_back(std::move(childNode));
 	}
-	return false;
+}
+
+bool FileSystem::ApplyFilter(SearchNode& node, const std::string& filterLower) {
+	bool childMatches = false;
+	for (auto& child : node.children) {
+		if (ApplyFilter(child, filterLower))
+			childMatches = true;
+	}
+
+	node.visible = childMatches || node.nameLower.find(filterLower) != std::string::npos;
+	return node.visible;
+}
+
+void FileSystem::UpdateSearch() {
+	const std::string filterLower = ToLower(filterBuf);
+
+	if (filterLower.empty()) {
+		searchRoot = SearchNode{};
+		appliedFilter.clear();
+		searchIndexDirty = true;
+		return;
+	}
+
+	const bool rebuild = searchIndexDirty;
+	if (rebuild) {
+		searchRoot = SearchNode{};
+		searchRoot.entry.name = "res://";
+		searchRoot.entry.virtualPath = FileManager::getInstance().GetRootVirtualPath();
+		searchRoot.entry.isDirectory = true;
+		searchRoot.entry.iconType = ResourceType::Folder;
+		BuildSearchIndex(searchRoot);
+		searchIndexDirty = false;
+	}
+
+	if (rebuild || filterLower != appliedFilter) {
+		ApplyFilter(searchRoot, filterLower);
+		appliedFilter = filterLower;
+	}
 }
 
 void FileSystem::BeginRename(const std::string& virtualPath, const std::string& currentName) {
@@ -313,11 +347,10 @@ void FileSystem::AddFileToFolder(const std::string& folderVirtualPath) {
 	expandedPaths.insert(folderVirtualPath);
 }
 
-void FileSystem::DrawNode(const FileSystemEntry& entry, int depth) {
+void FileSystem::DrawNode(const FileSystemEntry& entry, int depth, const SearchNode* searchNode) {
 	ImGui::PushID(entry.virtualPath.c_str());
 
-	std::string filterLower = ToLower(filterBuf);
-	bool filterActive = !filterLower.empty();
+	const bool filterActive = searchNode != nullptr;
 
 	bool isExpanded = entry.isDirectory && (filterActive || expandedPaths.count(entry.virtualPath) > 0);
 	bool isSelected = (selectedPath == entry.virtualPath);
@@ -453,10 +486,15 @@ void FileSystem::DrawNode(const FileSystemEntry& entry, int depth) {
 	ImGui::PopID();
 
 	if (entry.isDirectory && nodeOpen) {
-		for (auto& child : FileManager::getInstance().GetDirectoryContents(entry.virtualPath)) {
-			if (filterActive && !SubtreeMatchesFilter(child.virtualPath, filterLower))
-				continue;
-			DrawNode(child, depth + 1);
+		if (searchNode) {
+			for (const auto& child : searchNode->children) {
+				if (child.visible)
+					DrawNode(child.entry, depth + 1, &child);
+			}
+		}
+		else {
+			for (auto& child : FileManager::getInstance().GetDirectoryContents(entry.virtualPath))
+				DrawNode(child, depth + 1);
 		}
 
 		ImGui::TreePop();
@@ -714,7 +752,8 @@ void FileSystem::ProcessEntries() {
 	root.isDirectory = true;
 	root.iconType = ResourceType::Folder;
 
-	DrawNode(root, 0);
+	UpdateSearch();
+	DrawNode(root, 0, filterBuf[0] != '\0' ? &searchRoot : nullptr);
 
 	ImGui::EndChild();
 }

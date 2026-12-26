@@ -5,6 +5,13 @@
 #include <vector>
 #include <set>
 
+struct SearchNode {
+	FileSystemEntry entry;
+	std::string nameLower;
+	std::vector<SearchNode> children;
+	bool visible = false;
+};
+
 class FileSystem : public EditorWindow
 {
 public:
@@ -22,7 +29,11 @@ private:
 	void ProcessCreateScenePopup();
 	void ProcessEntryContextMenu(const FileSystemEntry& entry);
 
-	void DrawNode(const FileSystemEntry& entry, int depth);
+	void DrawNode(const FileSystemEntry& entry, int depth, const SearchNode* searchNode = nullptr);
+
+	void UpdateSearch();
+	void BuildSearchIndex(SearchNode& node);
+	bool ApplyFilter(SearchNode& node, const std::string& filterLower);
 
 	void SelectPath(const std::string& virtualPath);
 	void NavigateBack();
@@ -38,11 +49,14 @@ private:
 	void AddFileToFolder(const std::string& folderVirtualPath);
 
 	std::string GetParentVirtualPath(const std::string& virtualPath) const;
-	bool SubtreeMatchesFilter(const std::string& virtualPath, const std::string& filterLower) const;
-
+	
 	void RequestOpenScene(const std::filesystem::path& absPath);
 	void ProcessSceneVersionPopup();
 	
+	SearchNode searchRoot;
+	std::string appliedFilter;    
+	bool searchIndexDirty = true;
+
 	bool sceneVersionPopupRequested = false;
 	std::string pendingSceneOpenPath;
 	std::string pendingSceneVersion = "unknown";
